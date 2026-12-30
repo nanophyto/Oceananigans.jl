@@ -7,10 +7,12 @@ using LinearAlgebra: LinearAlgebra
 const FieldTuple = Tuple{Field, Vararg{Field}}
 const NamedFieldTuple = NamedTuple{S, <:FieldTuple} where S
 
-# Literal indices preserve mixed field types and avoid splatting long tuples.
-@inline @generated function Adapt.adapt_structure(to::CPU, fields::NamedFieldTuple)
+# Avoid splatting more than 32 fields, the default tuple splat limit in Julia 1.11.
+const LongFieldTuple = Tuple{ntuple(_ -> Field, 33)..., Vararg{Field}}
+
+@inline @generated function Adapt.adapt_structure(to::CPU, fields::NamedTuple{names, <:LongFieldTuple}) where names
     data = [:(adapt(to, getfield(fields, $i))) for i in 1:fieldcount(fields)]
-    return :(NamedTuple{keys(fields)}(($(data...),)))
+    return :(NamedTuple{names}(($(data...),)))
 end
 
 Base.similar(ft::NamedFieldTuple) = map(similar, ft)
