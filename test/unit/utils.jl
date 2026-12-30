@@ -50,35 +50,20 @@ foreach_name_allocations(counts, weights, names) =
     end
 
     @testset "foreach_name" begin
-        visited = Tuple{Int, Symbol}[]
-        foreach_name((n, name) -> record_name!(visited, n, name), Val((:a, :b, :c, :d)))
-        @test visited == [(1, :a), (2, :b), (3, :c), (4, :d)]
+        for names in ((), (:a,), (:a, :b, :c, :d), ntuple(n -> Symbol(:tracer, n), 33))
+            weights = NamedTuple{names}(ntuple(identity, length(names)))
 
-        empty!(visited)
-        @test foreach_name((n, name) -> record_name!(visited, n, name), Val(())) === nothing
-        @test isempty(visited)
+            for input in (Val(names), weights)
+                visited = Tuple{Int, Symbol}[]
+                @test foreach_name((n, name) -> record_name!(visited, n, name), input) === nothing
+                @test visited == collect(enumerate(names))
 
-        # Four names: a recursion over `Val`-wrapped names is widened from its third level on
-        names   = Val((:a, :b, :c, :d))
-        counts  = zeros(Int, 4)
-        weights = (a=1, b=2, c=3, d=4)
-        foreach_name_allocations(counts, weights, names)
-        @test foreach_name_allocations(counts, weights, names) == 0
-        @test counts == 2 .* [1, 2, 3, 4]
-
-        # A `NamedTuple` is iterated over its property names
-        empty!(visited)
-        @test foreach_name((n, name) -> record_name!(visited, n, name), (a=1, b=2, c=3, d=4)) === nothing
-        @test visited == [(1, :a), (2, :b), (3, :c), (4, :d)]
-
-        empty!(visited)
-        @test foreach_name((n, name) -> record_name!(visited, n, name), NamedTuple()) === nothing
-        @test isempty(visited)
-
-        counts .= 0
-        foreach_name_allocations(counts, weights, weights)
-        @test foreach_name_allocations(counts, weights, weights) == 0
-        @test counts == 2 .* [1, 2, 3, 4]
+                counts = zeros(Int, length(names))
+                foreach_name_allocations(counts, weights, input)
+                @test foreach_name_allocations(counts, weights, input) == 0
+                @test counts == 2 .* eachindex(names)
+            end
+        end
     end
 
     @testset "SumOfArrays" begin

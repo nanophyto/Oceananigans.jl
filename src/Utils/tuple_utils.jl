@@ -30,11 +30,24 @@ inside `f` are not mistaken for recursion by the compiler.
 $(TYPEDSIGNATURES)
 
 Call `f(Val(n), Val(name))` for each `name` in `names`, where `n` is the position of `name`.
-The recursion goes over the splatted `Val(name)`s rather than over `Val(names)`: the compiler
-widens a recursion over `Val`-wrapped tuples of names from its third level on, which boxes
-its arguments and dispatches the remaining calls dynamically.
 """
-@inline foreach_name(f::F, ::Val{names}) where {F, names} = _foreach_name(f, Val(1), map(Val, names)...)
+@inline function foreach_name(f::F, ::Val{names}) where {F, names}
+    ntuple(Val(cld(length(names), 8))) do block
+        @inline
+        foreach_name_block(f, Val(names), Val(8 * (block - 1)))
+    end
+    return nothing
+end
+
+@noinline function foreach_name_block(f::F, ::Val{names}, ::Val{offset}) where {F, names, offset}
+    ntuple(Val(min(8, length(names) - offset))) do i
+        @inline
+        n = offset + i
+        f(Val(n), Val(names[n]))
+        return nothing
+    end
+    return nothing
+end
 
 """
 $(TYPEDSIGNATURES)
@@ -42,13 +55,6 @@ $(TYPEDSIGNATURES)
 Call `f(Val(n), Val(name))` for each property `name` of `nt`, where `n` is the position of `name`.
 """
 @inline foreach_name(f::F, nt::NamedTuple) where F = foreach_name(f, Val(propertynames(nt)))
-
-@inline _foreach_name(f, ::Val) = nothing
-
-@inline function _foreach_name(f::F, ::Val{n}, val_name, val_names...) where {F, n}
-    f(Val(n), val_name)
-    return _foreach_name(f, Val(n + 1), val_names...)
-end
 
 # Call `f(x, args...; kwargs...)` for each element `x` of the tuple `t`, unrolled so that `t` may be heterogeneous
 @inline foreach_element(f, ::Tuple{}, args...; kwargs...) = nothing
