@@ -236,6 +236,20 @@ end
     convert_allocations(args) = @allocated convert_to_device(CPU(), args)
     convert_allocations(args₁)  # warm up
     @test convert_allocations(args₁) == 0
+
+    fields = @inferred convert_to_device(CPU(), (; c₁, c₂, η))
+    @test fields.c₁ === c₁.data
+    @test fields.c₂ === c₂.data
+    @test location(fields.η) == location(η)
+
+    # Keep the result live so the compiler cannot discard the conversion.
+    names = ntuple(i -> Symbol(:c, i), 33)
+    tracers = NamedTuple{names}(ntuple(_ -> CenterField(grid), length(names)))
+    converted = Ref(@inferred convert_to_device(CPU(), tracers))
+    store_allocations(destination, source) = @allocated destination[] = convert_to_device(CPU(), source)
+    store_allocations(converted, tracers)
+    @test store_allocations(converted, tracers) == 0
+    @test all(name -> converted[][name] === tracers[name].data, names)
 end
 
 @testset "Memory allocation regression tests" begin

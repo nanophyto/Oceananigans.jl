@@ -7,6 +7,12 @@ using LinearAlgebra: LinearAlgebra
 const FieldTuple = Tuple{Field, Vararg{Field}}
 const NamedFieldTuple = NamedTuple{S, <:FieldTuple} where S
 
+# Literal indices preserve mixed field types and avoid splatting long tuples.
+@inline @generated function Adapt.adapt_structure(to::CPU, fields::NamedFieldTuple)
+    data = [:(adapt(to, getfield(fields, $i))) for i in 1:fieldcount(fields)]
+    return :(NamedTuple{keys(fields)}(($(data...),)))
+end
+
 Base.similar(ft::NamedFieldTuple) = map(similar, ft)
 
 LinearAlgebra.norm(ft::NamedFieldTuple) = sqrt(sum(LinearAlgebra.norm(field)^2 for field in ft))
